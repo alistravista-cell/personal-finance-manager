@@ -585,30 +585,62 @@ function showSafeToSpendModal() {
   `);
 }
 
+async function submitJson(url, method, payload, errElId, btn, busyText) {
+  const errEl = document.getElementById(errElId);
+  if (errEl) errEl.classList.add("hidden");
+  const origText = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = busyText; }
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const raw = await res.text();
+    let body = {};
+    try { body = JSON.parse(raw); } catch (_) { body = { error: raw || `HTTP ${res.status}` }; }
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = body.error || `Request failed (HTTP ${res.status}).`;
+        errEl.classList.remove("hidden");
+      }
+      return null;
+    }
+    return body;
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = `Network error: ${err.message}`;
+      errEl.classList.remove("hidden");
+    }
+    return null;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+  }
+}
+
 function showBudgetModal(catId, name, planned, actual) {
   openModal(`Edit Budget — ${name}`, `
     <p class="text-muted">Actual spent in <strong>${state.month}</strong>: <strong>${fmtINR(actual)}</strong></p>
+    <div id="bf-err" class="error-banner hidden"></div>
     <form id="budget-form">
       <div class="form-field">
         <label>Monthly Planned Budget (₹)</label>
-        <input type="number" id="bf-amount" value="${planned}" min="0" step="100" required />
+        <input type="number" id="bf-amount" value="${planned}" min="0" step="0.01" required />
       </div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Budget</button>
+        <button type="submit" class="btn btn-primary" id="bf-submit">Save Budget</button>
       </div>
     </form>`);
   document.getElementById("budget-form").onsubmit = async (e) => {
     e.preventDefault();
-    await api("/api/budgets", {
-      method: "PUT",
-      body: JSON.stringify({
-        user_id: state.userId,
-        category_id: catId,
-        month_key: state.month,
-        planned_amount: Number(document.getElementById("bf-amount").value),
-      }),
-    });
+    const ok = await submitJson("/api/budgets", "PUT", {
+      user_id: state.userId,
+      category_id: catId,
+      month_key: state.month,
+      planned_amount: Number(document.getElementById("bf-amount").value),
+    }, "bf-err", document.getElementById("bf-submit"), "Saving...");
+    if (!ok) return;
     closeModal();
     showToast(`Budget updated for ${name}.`);
     loadMonthly();
@@ -620,13 +652,14 @@ function showAddTxModal() {
   const accOpts = state.accounts.map((a) => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join("");
   const today = new Date().toISOString().slice(0, 10);
   openModal("Add Transaction", `
+    <div id="tx-err" class="error-banner hidden"></div>
     <form id="tx-form">
       <div class="form-grid">
         <div class="form-field"><label>Date</label><input type="date" id="txf-date" value="${today}" required /></div>
         <div class="form-field"><label>Type</label><select id="txf-type"><option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Own Transfer</option></select></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Amount (₹)</label><input type="number" id="txf-amount" min="1" step="1" required /></div>
+        <div class="form-field"><label>Amount (₹)</label><input type="number" id="txf-amount" min="0.01" step="0.01" placeholder="e.g. 500" required /></div>
         <div class="form-field"><label>Payment Mode</label><select id="txf-mode"><option>UPI</option><option>Card</option><option>NEFT</option><option>IMPS</option><option>AutoPay</option><option>Cash</option></select></div>
       </div>
       <div class="form-field"><label>Merchant / Description</label><input type="text" id="txf-merchant" placeholder="e.g. Swiggy, Rent, Salary" required /></div>
@@ -636,24 +669,22 @@ function showAddTxModal() {
       </div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Transaction</button>
+        <button type="submit" class="btn btn-primary" id="txf-submit">Save Transaction</button>
       </div>
     </form>`);
   document.getElementById("tx-form").onsubmit = async (e) => {
     e.preventDefault();
-    await api("/api/transactions", {
-      method: "POST",
-      body: JSON.stringify({
-        user_id: state.userId,
-        date: document.getElementById("txf-date").value,
-        type: document.getElementById("txf-type").value,
-        amount: Number(document.getElementById("txf-amount").value),
-        mode: document.getElementById("txf-mode").value,
-        merchant: document.getElementById("txf-merchant").value,
-        category_id: Number(document.getElementById("txf-cat").value),
-        account_id: Number(document.getElementById("txf-acc").value),
-      }),
-    });
+    const ok = await submitJson("/api/transactions", "POST", {
+      user_id: state.userId,
+      date: document.getElementById("txf-date").value,
+      type: document.getElementById("txf-type").value,
+      amount: Number(document.getElementById("txf-amount").value),
+      mode: document.getElementById("txf-mode").value,
+      merchant: document.getElementById("txf-merchant").value.trim(),
+      category_id: document.getElementById("txf-cat").value ? Number(document.getElementById("txf-cat").value) : null,
+      account_id: document.getElementById("txf-acc").value ? Number(document.getElementById("txf-acc").value) : null,
+    }, "tx-err", document.getElementById("txf-submit"), "Saving...");
+    if (!ok) return;
     closeModal();
     showToast("Transaction saved to database.");
     refreshCurrentTab();
@@ -664,24 +695,23 @@ function showCsvImportModal() {
   const accOpts = state.accounts.map((a) => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join("");
   openModal("Import Statement CSV", `
     <p class="text-muted">Paste CSV rows with header: <code>date,amount,merchant,type,mode</code>. Duplicates are skipped automatically and imported items go to the Review Queue.</p>
+    <div id="csv-err" class="error-banner hidden"></div>
     <form id="csv-form">
       <div class="form-field"><label>Target Account</label><select id="csv-acc">${accOpts}</select></div>
-      <div class="form-field"><label>CSV Content</label><textarea id="csv-text" rows="6" placeholder="date,amount,merchant,type,mode&#10;2026-12-20,650,BigBasket,expense,UPI&#10;2026-12-21,1200,Metro Card,expense,UPI"></textarea></div>
+      <div class="form-field"><label>CSV Content</label><textarea id="csv-text" rows="6" placeholder="date,amount,merchant,type,mode&#10;2026-12-20,650,BigBasket,expense,UPI&#10;2026-12-21,1200,Metro Card,expense,UPI" required></textarea></div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Import Rows</button>
+        <button type="submit" class="btn btn-primary" id="csv-submit">Import Rows</button>
       </div>
     </form>`);
   document.getElementById("csv-form").onsubmit = async (e) => {
     e.preventDefault();
-    const res = await api("/api/transactions/import", {
-      method: "POST",
-      body: JSON.stringify({
-        user_id: state.userId,
-        account_id: Number(document.getElementById("csv-acc").value),
-        csv: document.getElementById("csv-text").value,
-      }),
-    });
+    const res = await submitJson("/api/transactions/import", "POST", {
+      user_id: state.userId,
+      account_id: document.getElementById("csv-acc").value ? Number(document.getElementById("csv-acc").value) : null,
+      csv: document.getElementById("csv-text").value,
+    }, "csv-err", document.getElementById("csv-submit"), "Importing...");
+    if (!res) return;
     closeModal();
     showToast(`Imported ${res.imported} row(s), skipped ${res.skipped} duplicate(s).`);
     loadTransactions();
@@ -691,6 +721,7 @@ function showCsvImportModal() {
 
 function showAddGoalModal() {
   openModal("Create Financial Goal", `
+    <div id="gf-err" class="error-banner hidden"></div>
     <form id="goal-form">
       <div class="form-field"><label>Goal Name</label><input type="text" id="gf-name" placeholder="e.g. New Laptop" required /></div>
       <div class="form-grid">
@@ -698,33 +729,31 @@ function showAddGoalModal() {
         <div class="form-field"><label>Priority</label><select id="gf-pri"><option>High</option><option selected>Medium</option><option>Low</option></select></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Target Amount (₹)</label><input type="number" id="gf-target" min="100" required /></div>
-        <div class="form-field"><label>Saved Already (₹)</label><input type="number" id="gf-saved" value="0" min="0" /></div>
+        <div class="form-field"><label>Target Amount (₹)</label><input type="number" id="gf-target" min="100" step="0.01" required /></div>
+        <div class="form-field"><label>Saved Already (₹)</label><input type="number" id="gf-saved" value="0" min="0" step="0.01" /></div>
       </div>
       <div class="form-grid">
-        <div class="form-field"><label>Monthly Contribution (₹)</label><input type="number" id="gf-monthly" value="5000" min="0" /></div>
+        <div class="form-field"><label>Monthly Contribution (₹)</label><input type="number" id="gf-monthly" value="5000" min="0" step="0.01" /></div>
         <div class="form-field"><label>Target Date</label><input type="date" id="gf-date" value="2027-12-31" required /></div>
       </div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Goal</button>
+        <button type="submit" class="btn btn-primary" id="gf-submit">Save Goal</button>
       </div>
     </form>`);
   document.getElementById("goal-form").onsubmit = async (e) => {
     e.preventDefault();
-    await api("/api/goals", {
-      method: "POST",
-      body: JSON.stringify({
-        user_id: state.userId,
-        name: document.getElementById("gf-name").value,
-        template: document.getElementById("gf-tpl").value,
-        priority: document.getElementById("gf-pri").value,
-        target_amount: Number(document.getElementById("gf-target").value),
-        current_saved: Number(document.getElementById("gf-saved").value),
-        monthly_contribution: Number(document.getElementById("gf-monthly").value),
-        target_date: document.getElementById("gf-date").value,
-      }),
-    });
+    const ok = await submitJson("/api/goals", "POST", {
+      user_id: state.userId,
+      name: document.getElementById("gf-name").value.trim(),
+      template: document.getElementById("gf-tpl").value,
+      priority: document.getElementById("gf-pri").value,
+      target_amount: Number(document.getElementById("gf-target").value),
+      current_saved: Number(document.getElementById("gf-saved").value),
+      monthly_contribution: Number(document.getElementById("gf-monthly").value),
+      target_date: document.getElementById("gf-date").value,
+    }, "gf-err", document.getElementById("gf-submit"), "Saving...");
+    if (!ok) return;
     closeModal();
     showToast("Goal created.");
     loadGoals();
@@ -733,30 +762,29 @@ function showAddGoalModal() {
 
 function showAddScenarioModal() {
   openModal("New What-If Scenario", `
+    <div id="sc-err" class="error-banner hidden"></div>
     <form id="sc-form">
       <div class="form-field"><label>Scenario Name</label><input type="text" id="scf-name" placeholder="e.g. Save ₹3,000 more/month" required /></div>
       <div class="form-field"><label>Description</label><input type="text" id="scf-desc" placeholder="Cut dining & shopping slightly" /></div>
       <div class="form-grid">
-        <div class="form-field"><label>Extra Monthly Contribution (₹)</label><input type="number" id="scf-contrib" value="3000" /></div>
-        <div class="form-field"><label>One-Time Boost (₹, optional)</label><input type="number" id="scf-one" value="0" /></div>
+        <div class="form-field"><label>Extra Monthly Contribution (₹)</label><input type="number" id="scf-contrib" value="3000" step="0.01" /></div>
+        <div class="form-field"><label>One-Time Boost (₹, optional)</label><input type="number" id="scf-one" value="0" step="0.01" /></div>
       </div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Scenario</button>
+        <button type="submit" class="btn btn-primary" id="scf-submit">Save Scenario</button>
       </div>
     </form>`);
   document.getElementById("sc-form").onsubmit = async (e) => {
     e.preventDefault();
-    await api("/api/scenarios", {
-      method: "POST",
-      body: JSON.stringify({
-        user_id: state.userId,
-        name: document.getElementById("scf-name").value,
-        description: document.getElementById("scf-desc").value,
-        contribution_delta: Number(document.getElementById("scf-contrib").value),
-        one_time_event_amount: Number(document.getElementById("scf-one").value),
-      }),
-    });
+    const ok = await submitJson("/api/scenarios", "POST", {
+      user_id: state.userId,
+      name: document.getElementById("scf-name").value.trim(),
+      description: document.getElementById("scf-desc").value.trim(),
+      contribution_delta: Number(document.getElementById("scf-contrib").value),
+      one_time_event_amount: Number(document.getElementById("scf-one").value),
+    }, "sc-err", document.getElementById("scf-submit"), "Saving...");
+    if (!ok) return;
     closeModal();
     showToast("Scenario saved.");
     loadGoals();
@@ -777,35 +805,24 @@ function showAddAccountModal() {
         <div class="form-field"><label>Account Number (A/c #)</label><input type="text" id="af-acnum" placeholder="e.g. 50100234891234" /></div>
         <div class="form-field"><label>IFSC Code</label><input type="text" id="af-ifsc" placeholder="e.g. SBIN0001234" style="text-transform:uppercase" /></div>
       </div>
-      <div class="form-field"><label>Current Balance (₹)</label><input type="number" id="af-bal" value="0" required /></div>
+      <div class="form-field"><label>Current Balance (₹)</label><input type="number" id="af-bal" value="0" step="0.01" required /></div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Link &amp; Save Account</button>
+        <button type="submit" class="btn btn-primary" id="af-submit">Link &amp; Save Account</button>
       </div>
     </form>`);
   document.getElementById("acc-form").onsubmit = async (e) => {
     e.preventDefault();
-    const errEl = document.getElementById("acc-err");
-    errEl.classList.add("hidden");
-    const res = await fetch("/api/accounts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_id: state.userId,
-        name: document.getElementById("af-name").value,
-        type: document.getElementById("af-type").value,
-        is_asset: document.getElementById("af-kind").value === "1",
-        account_number: document.getElementById("af-acnum").value,
-        ifsc_code: document.getElementById("af-ifsc").value,
-        balance: Number(document.getElementById("af-bal").value),
-      }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      errEl.textContent = body.error || "Could not save account.";
-      errEl.classList.remove("hidden");
-      return;
-    }
+    const body = await submitJson("/api/accounts", "POST", {
+      user_id: state.userId,
+      name: document.getElementById("af-name").value.trim(),
+      type: document.getElementById("af-type").value,
+      is_asset: document.getElementById("af-kind").value === "1",
+      account_number: document.getElementById("af-acnum").value.trim(),
+      ifsc_code: document.getElementById("af-ifsc").value.trim().toUpperCase(),
+      balance: Number(document.getElementById("af-bal").value),
+    }, "acc-err", document.getElementById("af-submit"), "Saving...");
+    if (!body) return;
     closeModal();
     showToast(`Account saved (${body.source}).`);
     await loadMeta();
