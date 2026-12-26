@@ -6,7 +6,10 @@ import json
 import os
 import sqlite3
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "finance.db")
+if os.environ.get("VERCEL"):
+    DB_PATH = "/tmp/finance.db"
+else:
+    DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "finance.db")
 
 
 def get_conn():
