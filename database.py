@@ -11,8 +11,80 @@ if os.environ.get("VERCEL"):
 else:
     DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "finance.db")
 
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+USE_POSTGRES = bool(DATABASE_URL and DATABASE_URL.startswith(("postgres://", "postgresql://")))
+
+
+class _PGCursorWrapper:
+    """Thin wrapper so existing SQLite-style '?' queries work on Postgres."""
+
+    def __init__(self, cur):
+        self._cur = cur
+        self.lastrowid = None
+
+    def execute(self, sql, params=()):
+        q = sql.replace("?", "%s")
+        q = q.replace("INSERT OR IGNORE INTO", "INSERT INTO")
+        if "ON CONFLICT" not in q and "INSERT INTO" in sql and "INSERT OR IGNORE" in sql:
+            q = q.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        needs_returning = q.lstrip().upper().startswith("INSERT INTO") and "RETURNING" not in q.upper()
+        if needs_returning and "ON CONFLICT DO NOTHING" not in q:
+            q = q.rstrip().rstrip(";") + " RETURNING id"
+            self._cur.execute(q, params)
+            row = self._cur.fetchone()
+            self.lastrowid = row["id"] if isinstance(row, dict) else (row[0] if row else None)
+            return self
+        self._cur.execute(q, params)
+        return self
+
+    def executemany(self, sql, seq):
+        q = sql.replace("?", "%s")
+        self._cur.executemany(q, seq)
+        return self
+
+    def executescript(self, script):
+        self._cur.execute(script)
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    def __iter__(self):
+        return iter(self._cur)
+
+
+class _PGConnWrapper:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def cursor(self):
+        return _PGCursorWrapper(self._conn.cursor())
+
+    def execute(self, sql, params=()):
+        return self.cursor().execute(sql, params)
+
+    def executemany(self, sql, seq):
+        return self.cursor().executemany(sql, seq)
+
+    def executescript(self, script):
+        return self.cursor().executescript(script)
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
 
 def get_conn():
+    if USE_POSTGRES:
+        import psycopg
+        from psycopg.rows import dict_row
+        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+        return _PGConnWrapper(conn)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -22,6 +94,14 @@ def get_conn():
 def init_db():
     conn = get_conn()
     cur = conn.cursor()
+
+    if USE_POSTGRES:
+        count = cur.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
+        cnt_val = count["cnt"] if isinstance(count, dict) else count[0]
+        if cnt_val == 0:
+            seed_sample_user(conn)
+        conn.close()
+        return
 
     cur.executescript(
         """
