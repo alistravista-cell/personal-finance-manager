@@ -81,10 +81,13 @@ class _PGConnWrapper:
 
 def get_conn():
     if USE_POSTGRES:
-        import psycopg
-        from psycopg.rows import dict_row
-        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
-        return _PGConnWrapper(conn)
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+            conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False, connect_timeout=5)
+            return _PGConnWrapper(conn)
+        except Exception as exc:
+            print(f"[DB] Postgres connection failed, falling back to SQLite: {exc}")
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

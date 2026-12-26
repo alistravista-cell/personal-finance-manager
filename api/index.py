@@ -9,7 +9,10 @@ if ROOT_DIR not in sys.path:
 from database import init_db
 from server import FinanceHandler
 
-init_db()
+try:
+    init_db()
+except Exception as exc:
+    print(f"[Vercel] init_db error on cold start: {exc}")
 
 
 class handler(FinanceHandler):
