@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RupeePlan — Personal Finance Planner (India)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">₹</div>
+        <div>
+          <div class="brand-name">RupeePlan</div>
+          <div class="brand-sub">Personal Finance</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Primary Navigation">
+        <button class="nav-item active" data-tab="monthly">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Monthly Dashboard</span>
+        </button>
+        <button class="nav-item" data-tab="yearly">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Yearly Dashboard</span>
+        </button>
+        <button class="nav-item" data-tab="transactions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>Transactions</span>
+          <span class="nav-badge hidden" id="review-badge">0</span>
+        </button>
+        <button class="nav-item" data-tab="goals">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          <span>Goals &amp; Scenarios</span>
+        </button>
+        <button class="nav-item" data-tab="accounts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/></svg>
+          <span>Accounts &amp; Bills</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="trust-card">
+          <div class="trust-title">Private Local Database</div>
+          <p class="trust-desc">Stored in local SQLite (<code>finance.db</code>). Never asks for bank passwords, UPI PINs, or OTPs.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">Monthly Dashboard</h1>
+          <span class="period-pill" id="header-subtitle">INR · Indian Financial Year</span>
+        </div>
+        <div class="topbar-right">
+          <div class="profile-switcher">
+            <label for="profile-select" class="sr-only">Individual Profile</label>
+            <select id="profile-select" title="Switch individual profile"></select>
+            <button class="btn btn-ghost btn-sm" id="btn-new-profile">+ Profile</button>
+          </div>
+          <button class="btn btn-outline btn-sm" id="btn-otp-auth" title="Authenticate entry with Mobile & Email OTP">OTP Sign-In</button>
+          <button class="btn btn-outline btn-sm" id="btn-export">Export JSON</button>
+          <button class="btn btn-primary btn-sm" id="btn-quick-add">+ Add Transaction</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- TAB 1: MONTHLY DASHBOARD -->
+        <section id="tab-monthly" class="tab-panel active">
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <label for="month-picker" class="toolbar-label">Month</label>
+              <input type="month" id="month-picker" class="input-sm" />
+            </div>
+            <div class="freshness-tag" id="monthly-freshness">As of today · Local DB</div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card kpi-highlight">
+              <div class="kpi-label">Safe to Spend <button class="info-link" id="btn-safe-info" title="View calculation">How is this calculated?</button></div>
+              <div class="kpi-value" id="kpi-safe">₹0</div>
+              <div class="kpi-foot" id="kpi-safe-sub">After upcoming bills &amp; planned savings</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Salary &amp; Income</div>
+              <div class="kpi-value text-green" id="kpi-income">₹0</div>
+              <div class="kpi-foot">Confirmed inflows this month</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Total Spent</div>
+              <div class="kpi-value" id="kpi-spent">₹0</div>
+              <div class="kpi-foot">Excludes own-account transfers</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Planned Savings (SIP)</div>
+              <div class="kpi-value text-teal" id="kpi-savings">₹0</div>
+              <div class="kpi-foot" id="kpi-net-foot">Net cashflow: ₹0</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Budget vs Actual by Category</h2>
+                  <p class="card-sub">Click any category to inspect transactions or adjust its monthly budget.</p>
+                </div>
+              </div>
+              <div id="monthly-categories" class="budget-list"></div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Spends &amp; Savings Mix (%)</h2>
+                    <p class="card-sub">Share of monthly outflows across spending and savings</p>
+                  </div>
+                </div>
+                <div id="monthly-pie-chart" class="pie-container"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Month-to-Date Spending Trend</h2>
+                    <p class="card-sub">Cumulative expenses (excluding transfers &amp; SIPs)</p>
+                  </div>
+                </div>
+                <div id="monthly-trend-chart" class="chart-box"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>Upcoming Monthly Obligations</h2>
+                  <span class="badge badge-neutral" id="upcoming-total-badge">₹0</span>
+                </div>
+                <div id="monthly-upcoming" class="compact-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header">
+              <h2>Recent Transactions</h2>
+              <button class="btn btn-ghost btn-sm" id="btn-see-all-tx">View all →</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Merchant</th>
+                    <th>Category</th>
+                    <th>Mode</th>
+                    <th>Account</th>
+                    <th class="text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody id="monthly-recent-tx"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: YEARLY DASHBOARD -->
+        <section id="tab-yearly" class="tab-panel">
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <div class="segmented">
+                <button class="seg-btn active" data-ymode="fy">Financial Year (Apr–Mar)</button>
+                <button class="seg-btn" data-ymode="cy">Calendar Year (Jan–Dec)</button>
+              </div>
+              <select id="year-picker" class="input-sm"></select>
+            </div>
+            <div class="freshness-tag" id="yearly-partial-tag"></div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Annual Income</div>
+              <div class="kpi-value text-green" id="ykpi-income">₹0</div>
+              <div class="kpi-foot" id="ykpi-label">FY 2026-27</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Annual Spending</div>
+              <div class="kpi-value" id="ykpi-expense">₹0</div>
+              <div class="kpi-foot" id="ykpi-yoy">Excluding transfers &amp; SIPs</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Annual Savings &amp; SIP</div>
+              <div class="kpi-value text-teal" id="ykpi-savings">₹0</div>
+              <div class="kpi-foot">Direct goal/SIP allocations</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Savings Rate</div>
+              <div class="kpi-value" id="ykpi-rate">0%</div>
+              <div class="kpi-foot" id="ykpi-surplus">Net surplus: ₹0</div>
+            </div>
+          </div>
+
+          <div class="grid-2 mb-16">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Month-by-Month Income vs Spending</h2>
+                  <p class="card-sub">Green bars show inflows; teal bars show spending &amp; savings.</p>
+                </div>
+              </div>
+              <div id="yearly-bar-chart" class="chart-box chart-tall"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Annual Spends &amp; Savings Mix (%)</h2>
+                  <p class="card-sub">Percentage split of your selected year's outflows</p>
+                </div>
+              </div>
+              <div id="yearly-pie-chart" class="pie-container"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Category Spending Matrix</h2>
+                <p class="card-sub">Compare each category across every month of the selected year, with annual total and average.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table matrix-table" id="yearly-matrix-table"></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: TRANSACTIONS -->
+        <section id="tab-transactions" class="tab-panel">
+          <div class="toolbar">
+            <div class="toolbar-group wrap">
+              <input type="search" id="tx-search" class="input-sm" placeholder="Search merchant, mode, notes..." />
+              <select id="tx-cat-filter" class="input-sm"><option value="">All Categories</option></select>
+              <select id="tx-status-filter" class="input-sm">
+                <option value="">All Statuses</option>
+                <option value="review">Needs Review</option>
+                <option value="confirmed">Confirmed</option>
+              </select>
+            </div>
+            <div class="toolbar-group">
+              <button class="btn btn-outline btn-sm" id="btn-open-import">Import CSV</button>
+              <button class="btn btn-primary btn-sm" id="btn-add-tx-tab">+ Add Transaction</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Merchant</th>
+                    <th>Category</th>
+                    <th>Mode</th>
+                    <th>Account</th>
+                    <th>Source / Status</th>
+                    <th class="text-right">Amount</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="tx-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: GOALS & SCENARIOS -->
+        <section id="tab-goals" class="tab-panel">
+          <div class="toolbar">
+            <div>
+              <h2 class="section-h2">Your Financial Goals</h2>
+              <p class="card-sub">Connect your monthly savings habit to real milestones without double counting.</p>
+            </div>
+            <div class="toolbar-group">
+              <button class="btn btn-outline btn-sm" id="btn-add-scenario">+ What-If Scenario</button>
+              <button class="btn btn-primary btn-sm" id="btn-add-goal">+ New Goal</button>
+            </div>
+          </div>
+
+          <div id="goals-grid" class="goals-grid"></div>
+
+          <div class="card mt-16">
+            <div class="card-header">
+              <div>
+                <h2>Scenario Planner (“What If?”)</h2>
+                <p class="card-sub">Test how a small spending change or annual bonus moves your goal timeline without overwriting your active plan.</p>
+              </div>
+            </div>
+            <div id="scenarios-list" class="scenarios-grid"></div>
+          </div>
+        </section>
+
+        <!-- TAB 5: ACCOUNTS & BILLS -->
+        <section id="tab-accounts" class="tab-panel">
+          <div class="kpi-grid cols-3">
+            <div class="kpi-card">
+              <div class="kpi-label">Total Assets</div>
+              <div class="kpi-value text-green" id="nw-assets">₹0</div>
+              <div class="kpi-foot">Bank, savings, investments</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Total Liabilities</div>
+              <div class="kpi-value text-rose" id="nw-liabilities">₹0</div>
+              <div class="kpi-foot">Credit cards &amp; loans</div>
+            </div>
+            <div class="kpi-card kpi-highlight">
+              <div class="kpi-label">Net Worth</div>
+              <div class="kpi-value" id="nw-total">₹0</div>
+              <div class="kpi-foot">Based on latest recorded balances</div>
+            </div>
+          </div>
+
+          <div class="grid-2 mb-16">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Income vs Expenditure (All Bank Accounts)</h2>
+                  <p class="card-sub">Realised confirmed transactions fetched across all accounts added.</p>
+                </div>
+              </div>
+              <div class="compact-list" id="accounts-cashflow-summary"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Realised Transactions Breakdown (%)</h2>
+                  <p class="card-sub">Comparing inflows, needs, wants, EMIs, savings &amp; transfers</p>
+                </div>
+              </div>
+              <div id="accounts-pie-chart" class="pie-container"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Linked &amp; Manual Accounts</h2>
+                  <p class="card-sub">Link bank accounts using A/c # and IFSC code. Every balance shows its source &amp; date.</p>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-add-account">+ Link Account</button>
+              </div>
+              <div id="accounts-list" class="compact-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Recurring Bills, EMIs &amp; Annual Premiums</h2>
+                  <p class="card-sub">Used to calculate your Safe-to-Spend estimate.</p>
+                </div>
+              </div>
+              <div id="recurring-list" class="compact-list"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modal-title">Modal</h3>
+        <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
