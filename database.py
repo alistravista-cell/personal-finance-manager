@@ -79,6 +79,22 @@ class _PGConnWrapper:
         self._conn.close()
 
 
+_sqlite_initialized = False
+
+
+def _ensure_sqlite_schema(conn):
+    global _sqlite_initialized
+    if _sqlite_initialized:
+        return
+    cur = conn.cursor()
+    row = cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
+    ).fetchone()
+    if row is None:
+        _init_sqlite_tables(conn)
+    _sqlite_initialized = True
+
+
 def get_conn():
     if USE_POSTGRES:
         try:
@@ -91,20 +107,26 @@ def get_conn():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    _ensure_sqlite_schema(conn)
     return conn
 
 
 def init_db():
     conn = get_conn()
-    cur = conn.cursor()
-
-    if USE_POSTGRES:
-        count = cur.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
-        cnt_val = count["cnt"] if isinstance(count, dict) else count[0]
-        if cnt_val == 0:
-            seed_sample_user(conn)
+    try:
+        if isinstance(conn, _PGConnWrapper):
+            count = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
+            cnt_val = count["cnt"] if isinstance(count, dict) else count[0]
+            if cnt_val == 0:
+                seed_sample_user(conn)
+        else:
+            _init_sqlite_tables(conn)
+    finally:
         conn.close()
-        return
+
+
+def _init_sqlite_tables(conn):
+    cur = conn.cursor()
 
     cur.executescript(
         """
