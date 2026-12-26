@@ -922,55 +922,94 @@ function showOtpLoginModal() {
       </div>
     </form>`);
 
-  document.getElementById("btn-send-login-otp").onclick = async () => {
+  const sendLoginBtn = document.getElementById("btn-send-login-otp");
+  const verifyLoginBtn = document.getElementById("btn-verify-login");
+  const loginForm = document.getElementById("otp-login-form");
+
+  sendLoginBtn.onclick = async () => {
     const errEl = document.getElementById("login-err");
     errEl.classList.add("hidden");
-    const res = await fetch("/api/auth/send-otp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_id: state.userId,
-        email: document.getElementById("lf-email").value.trim(),
-        phone: document.getElementById("lf-phone").value.trim(),
-        purpose: "login",
-      }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      errEl.textContent = body.error || "Could not send OTPs.";
+    const email = document.getElementById("lf-email").value.trim();
+    const phone = document.getElementById("lf-phone").value.trim().replace(/[\s-]/g, "");
+    if (!email || !phone) {
+      errEl.textContent = "Please enter both your email ID and mobile number.";
       errEl.classList.remove("hidden");
       return;
     }
-    const demo = document.getElementById("login-otp-demo");
-    demo.innerHTML = `Local demo OTPs (valid 10 min):<br/>Email OTP: <code>${body.email_demo_otp}</code> &nbsp;|&nbsp; Mobile OTP: <code>${body.phone_demo_otp}</code>`;
-    demo.classList.remove("hidden");
-    document.getElementById("login-otp-fields").classList.remove("hidden");
-    document.getElementById("btn-verify-login").disabled = false;
+    sendLoginBtn.disabled = true;
+    sendLoginBtn.textContent = "Sending OTPs...";
+    try {
+      const res = await fetch("/api/auth/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: state.userId,
+          email,
+          phone,
+          purpose: "login",
+        }),
+      });
+      const raw = await res.text();
+      let body = {};
+      try { body = JSON.parse(raw); } catch (_) { body = { error: raw || `HTTP ${res.status}` }; }
+      if (!res.ok) {
+        errEl.textContent = body.error || `Could not send OTPs (HTTP ${res.status}).`;
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const demo = document.getElementById("login-otp-demo");
+      demo.innerHTML = `Local demo OTPs (valid 10 min):<br/>Email OTP: <code>${body.email_demo_otp}</code> &nbsp;|&nbsp; Mobile OTP: <code>${body.phone_demo_otp}</code>`;
+      demo.classList.remove("hidden");
+      document.getElementById("login-otp-fields").classList.remove("hidden");
+      verifyLoginBtn.disabled = false;
+      showToast("OTPs sent to email and mobile.");
+    } catch (err) {
+      errEl.textContent = `Network error while sending OTPs: ${err.message}`;
+      errEl.classList.remove("hidden");
+    } finally {
+      sendLoginBtn.disabled = false;
+      sendLoginBtn.textContent = "Send Both OTPs";
+    }
   };
 
-  document.getElementById("otp-login-form").onsubmit = async (e) => {
+  loginForm.onsubmit = async (e) => {
     e.preventDefault();
     const errEl = document.getElementById("login-err");
     errEl.classList.add("hidden");
-    const res = await fetch("/api/auth/verify-otp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: document.getElementById("lf-email").value.trim(),
-        phone: document.getElementById("lf-phone").value.trim(),
-        email_otp: document.getElementById("lf-email-otp").value.trim(),
-        phone_otp: document.getElementById("lf-phone-otp").value.trim(),
-        purpose: "login",
-      }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      errEl.textContent = body.error || "Invalid OTPs.";
+    const email = document.getElementById("lf-email").value.trim();
+    const phone = document.getElementById("lf-phone").value.trim().replace(/[\s-]/g, "");
+    const emailOtp = document.getElementById("lf-email-otp").value.trim();
+    const phoneOtp = document.getElementById("lf-phone-otp").value.trim();
+    if (!emailOtp || !phoneOtp) {
+      errEl.textContent = "Please enter both the 6-digit Email OTP and Mobile OTP.";
       errEl.classList.remove("hidden");
       return;
     }
-    closeModal();
-    showToast("Dual OTP authentication successful.");
+    verifyLoginBtn.disabled = true;
+    verifyLoginBtn.textContent = "Verifying...";
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, phone, email_otp: emailOtp, phone_otp: phoneOtp, purpose: "login" }),
+      });
+      const raw = await res.text();
+      let body = {};
+      try { body = JSON.parse(raw); } catch (_) { body = { error: raw || `HTTP ${res.status}` }; }
+      if (!res.ok) {
+        errEl.textContent = body.error || `Invalid OTPs (HTTP ${res.status}).`;
+        errEl.classList.remove("hidden");
+        return;
+      }
+      closeModal();
+      showToast("Dual OTP authentication successful.");
+    } catch (err) {
+      errEl.textContent = `Network error while verifying OTPs: ${err.message}`;
+      errEl.classList.remove("hidden");
+    } finally {
+      verifyLoginBtn.disabled = false;
+      verifyLoginBtn.textContent = "Verify & Enter App";
+    }
   };
 }
 
